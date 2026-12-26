@@ -1,5 +1,9 @@
 # WEC — Windows Execution Contract for AI Agents
 
+[![ci](https://github.com/love530love/wexec/actions/workflows/ci.yml/badge.svg)](https://github.com/love530love/wexec/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![release](https://img.shields.io/github/v/release/love530love/wexec)](https://github.com/love530love/wexec/releases)
+
 **Every agent hits the same wall on Windows: `cmd1 && cmd2` fails, quotes vanish, paths split,
 `grep` does not exist, exit codes lie. This repo turns that into a written contract plus a
 tool that enforces it.**
@@ -90,12 +94,18 @@ argc = 2
 
 ### Install
 
-Grab `wexec-windows-amd64.exe` from the **Releases** page of this repository (each release
-carries `SHA256SUMS.txt`), or build it:
+Grab `wexec-windows-amd64.exe` from [releases](https://github.com/love530love/wexec/releases)
+(each release carries `SHA256SUMS.txt`), or build it:
 
 ```console
 go build -o wexec ./cmd/wexec          # or: make build
 GOOS=windows GOARCH=amd64 go build -o dist/wexec-windows-amd64.exe ./cmd/wexec
+```
+
+Clone:
+
+```console
+git clone https://github.com/love530love/wexec.git && cd wexec && make build
 ```
 
 ### Wire it into an agent

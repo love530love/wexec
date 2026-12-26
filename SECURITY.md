@@ -30,7 +30,8 @@ Windows host. That is a dangerous shape, so the design constraints are explicit:
 
 ## Reporting a vulnerability
 
-Open a private security advisory on the repository rather than a public issue. Include:
+Open a [private security advisory](https://github.com/love530love/wexec/security/advisories/new)
+rather than a public issue. Include:
 
 1. the exact `wexec` version (`wexec version`) and OS build,
 2. the full command line you ran, and the argv you meant,

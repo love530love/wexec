@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/wexec-dev/wexec/rules/antipatterns.schema.json",
+  "$id": "https://github.com/love530love/wexec/rules/antipatterns.schema.json",
   "title": "Windows Execution Contract - antipattern ruleset",
   "type": "object",
   "required": ["name", "version", "rules"],
