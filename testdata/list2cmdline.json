@@ -1,0 +1,257 @@
+{
+  "source": "CPython 3.12 subprocess.list2cmdline",
+  "vectors": [
+    {
+      "argv": [
+        "echo",
+        "hello"
+      ],
+      "list2cmdline": "echo hello"
+    },
+    {
+      "argv": [
+        "echo",
+        "a b"
+      ],
+      "list2cmdline": "echo \"a b\""
+    },
+    {
+      "argv": [
+        "cmd",
+        "it's"
+      ],
+      "list2cmdline": "cmd it's"
+    },
+    {
+      "argv": [
+        "echo",
+        "say \"hi\""
+      ],
+      "list2cmdline": "echo \"say \\\"hi\\\"\""
+    },
+    {
+      "argv": [
+        "echo",
+        "\\\""
+      ],
+      "list2cmdline": "echo \\\\\\\""
+    },
+    {
+      "argv": [
+        "prog",
+        "C:\\Users\\Me\\my file.txt"
+      ],
+      "list2cmdline": "prog \"C:\\Users\\Me\\my file.txt\""
+    },
+    {
+      "argv": [
+        "prog",
+        "a\\b\\c"
+      ],
+      "list2cmdline": "prog a\\b\\c"
+    },
+    {
+      "argv": [
+        "prog",
+        "a\\b c"
+      ],
+      "list2cmdline": "prog \"a\\b c\""
+    },
+    {
+      "argv": [
+        "prog",
+        "a\\\\\"b"
+      ],
+      "list2cmdline": "prog a\\\\\\\\\\\"b"
+    },
+    {
+      "argv": [
+        "prog",
+        "a\\\\\\\"b"
+      ],
+      "list2cmdline": "prog a\\\\\\\\\\\\\\\"b"
+    },
+    {
+      "argv": [
+        "prog",
+        ""
+      ],
+      "list2cmdline": "prog \"\""
+    },
+    {
+      "argv": [
+        "prog",
+        "",
+        "x"
+      ],
+      "list2cmdline": "prog \"\" x"
+    },
+    {
+      "argv": [
+        "prog",
+        "a\"b\\"
+      ],
+      "list2cmdline": "prog a\\\"b\\"
+    },
+    {
+      "argv": [
+        "prog",
+        "--flag=val with space"
+      ],
+      "list2cmdline": "prog \"--flag=val with space\""
+    },
+    {
+      "argv": [
+        "prog",
+        "multi\nline"
+      ],
+      "list2cmdline": "prog multi\nline"
+    },
+    {
+      "argv": [
+        "prog",
+        "tab\there"
+      ],
+      "list2cmdline": "prog \"tab\there\""
+    },
+    {
+      "argv": [
+        "prog",
+        "%PATH%"
+      ],
+      "list2cmdline": "prog %PATH%"
+    },
+    {
+      "argv": [
+        "prog",
+        "a^b&c|d"
+      ],
+      "list2cmdline": "prog a^b&c|d"
+    },
+    {
+      "argv": [
+        "prog",
+        "trailing\\"
+      ],
+      "list2cmdline": "prog trailing\\"
+    },
+    {
+      "argv": [
+        "prog",
+        "a\"\"b"
+      ],
+      "list2cmdline": "prog a\\\"\\\"b"
+    },
+    {
+      "argv": [
+        "git",
+        "commit",
+        "-m",
+        "fix: \"quoted\" & <unquoted> | pipe"
+      ],
+      "list2cmdline": "git commit -m \"fix: \\\"quoted\\\" & <unquoted> | pipe\""
+    },
+    {
+      "argv": [
+        "sh",
+        "-c",
+        "echo \"a b\""
+      ],
+      "list2cmdline": "sh -c \"echo \\\"a b\\\"\""
+    },
+    {
+      "argv": [
+        "prog",
+        "é中文"
+      ],
+      "list2cmdline": "prog é中文"
+    },
+    {
+      "argv": [
+        "prog",
+        "a\"b\"c"
+      ],
+      "list2cmdline": "prog a\\\"b\\\"c"
+    },
+    {
+      "argv": [
+        "prog",
+        "\\\\"
+      ],
+      "list2cmdline": "prog \\\\"
+    },
+    {
+      "argv": [
+        "prog",
+        "\\\\\\"
+      ],
+      "list2cmdline": "prog \\\\\\"
+    },
+    {
+      "argv": [
+        "msbuild",
+        "/p:OutDir=C:\\Program Files\\x\\"
+      ],
+      "list2cmdline": "msbuild \"/p:OutDir=C:\\Program Files\\x\\\\\""
+    },
+    {
+      "argv": [
+        "powershell",
+        "-Command",
+        "Write-Host 'a b'"
+      ],
+      "list2cmdline": "powershell -Command \"Write-Host 'a b'\""
+    },
+    {
+      "argv": [
+        "cmd",
+        "/c",
+        "dir /b \"C:\\Program Files\""
+      ],
+      "list2cmdline": "cmd /c \"dir /b \\\"C:\\Program Files\\\"\""
+    },
+    {
+      "argv": [
+        "prog",
+        "a b \"c d\" e\\\\"
+      ],
+      "list2cmdline": "prog \"a b \\\"c d\\\" e\\\\\\\\\""
+    },
+    {
+      "argv": [
+        "node",
+        "-e",
+        "console.log(\"hi\")"
+      ],
+      "list2cmdline": "node -e console.log(\\\"hi\\\")"
+    },
+    {
+      "argv": [
+        "prog",
+        "--msg=hello\nworld"
+      ],
+      "list2cmdline": "prog --msg=hello\nworld"
+    },
+    {
+      "argv": [
+        "prog",
+        "-"
+      ],
+      "list2cmdline": "prog -"
+    },
+    {
+      "argv": [
+        "prog",
+        "."
+      ],
+      "list2cmdline": "prog ."
+    },
+    {
+      "argv": [
+        "prog",
+        "a\tb"
+      ],
+      "list2cmdline": "prog \"a\tb\""
+    }
+  ]
+}

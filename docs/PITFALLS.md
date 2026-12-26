@@ -1,0 +1,216 @@
+# Pitfalls: error text → real cause → verified fix
+
+Ordered by how often they burn agent turns. Each entry names the message the model sees, because
+that message is the reason the retry loop continues: it blames the program, not the parser.
+
+## 1. `The token '&&' is not a valid statement separator in this version.`
+
+* **Cause:** Windows PowerShell 5.1. Pipeline chain operators arrived in PowerShell 7.0.
+* **Not the cause:** quoting. Re-escaping `&&` can never work.
+* **Fix:** `pwsh` (7+), or sequence in the harness, or:
+  ```powershell
+  git add -A
+  if ($LASTEXITCODE -ne 0) { throw "add failed" }
+  git commit -m $msg
+  ```
+
+## 2. `InvalidEndOfLine` / `UnexpectedToken` / `MissingArgument`
+
+* **Cause:** bash-shaped syntax in PowerShell: `$(cmd)` substitution in a cmd string, `\` line
+  continuation, `export FOO=bar`, `cmd1 || cmd2`, or an unterminated `'`.
+* **Fix:** PowerShell literals use `'…'` with `''` for an embedded quote; the continuation
+  character is `` ` ``; env vars are `$env:FOO='bar'`. If the payload contains data *and* shell
+  syntax, move it to a `.ps1` file (R2).
+
+## 3. Arguments containing `"` arrive mangled or vanish
+
+`git commit -m "fix \"x\""` → git sees `fix` `\` `x` `\` as separate arguments.
+
+* **Cause:** `$PSNativeCommandArgumentPassing` is `Legacy` in 5.1 (and 7.x before 7.3): embedded
+  double quotes are **dropped** when PowerShell builds the child's command line. Empty arguments
+  are dropped too.
+* **Fix (any one):**
+  ```powershell
+  $PSNativeCommandArgumentPassing = 'Windows'   # pwsh 7.3+, put in the -Command preamble
+  git commit -m 'fix "x"'                       # single quotes: no re-parse of the payload
+  ```
+  or let the runner pass argv directly:
+  `wexec run -- git commit -m 'fix "x"'`, which encodes with the `CommandLineToArgvW` rules and
+  verifies the round-trip.
+
+## 4. `node` / `npm` / `yarn` / `tsc`: `'npm' is not recognized` — or — *not a valid Win32 application*
+
+* **Cause A:** npm-family commands are `.cmd` shims. `CreateProcess` cannot start a `.cmd`
+  without `cmd.exe`, so harnesses "fix" it with `shell:true` — and re-enter the quoting problem.
+* **Cause B:** the real `node.exe` is not on PATH (nvm-windows keeps it under
+  `%APPDATA%\nvm\v<ver>`; a new shell may not have it).
+* **Fix:** resolve `PATHEXT` in the runner (`wexec run` does), or call `npm.cmd` explicitly.
+  Never solve a `.cmd` shim by adding a shell layer.
+
+## 5. `python` exits `9009` instantly, or opens the Microsoft Store
+
+* **Cause:** `%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe` is an *app execution alias stub*.
+  Non-interactively it does not run your script; it exits 9009 (or 9009-equivalent) — which looks
+  like "command not found" caused by bad syntax.
+* **Fix:** `py -3 script.py` (the launcher), or an absolute venv path
+  (`.\.venv\Scripts\python.exe`). Probe with `where.exe python` and reject `WindowsApps` hits.
+  `wexec doctor` reports this as a host risk.
+
+## 6. `curl: (3) URL rejected` / `Invoke-WebRequest : Cannot bind parameter 'Uri'`
+
+* **Cause:** in `powershell.exe`, `curl` and `wget` are **aliases for `Invoke-WebRequest`**, so
+  `-sSL` is parsed as PowerShell parameters (`-s` is ambiguous) and `https://…` lands in `-Uri`
+  wrongly. The failure reads like a network problem.
+* **Fix:** always write `curl.exe` (present on Windows 10 1803+), or use
+  `Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing`.
+
+## 7. `grep` / `sed` / `awk` / `cat` / `head` / `which` / `sudo` / `chmod` are not recognized
+
+* **Cause:** absent from a clean Windows install (they ship only inside Git Bash/WSL).
+* **Fix:** `Select-String`, `-replace`/`switch`, `Get-Content -TotalCount/-Tail`, `Get-Command`,
+  elevation is not available non-interactively (report the prerequisite instead of retrying).
+  If the project genuinely needs a POSIX toolchain, choose Git Bash or WSL *explicitly* and state
+  it — do not emit bash and hope.
+
+## 8. `wmic` is not recognized (works on some machines only)
+
+* **Cause:** deprecated, removed in Windows 11 24H2+. Also `Get-WmiObject` is gone in PowerShell 7.
+* **Fix:** `Get-CimInstance Win32_Process -Filter "name='node.exe'" | Select-Object ProcessId`.
+
+## 9. Out-of-process work never stops: port stays bound after "killing" the server
+
+* **Cause:** `TerminateProcess` / `Stop-Process` / `taskkill /IM` kill the parent only. Node,
+  Java, `dotnet watch` and webpack leave children holding the port; the next attempt fails with
+  `EADDRINUSE`, and the model concludes its *command* was wrong.
+* **Fix:** `taskkill /PID <pid> /T /F`, or a job object. A harness must do this on timeout
+  (`wexec run` does, and reports `timedOut` separately from failure).
+
+## 10. `robocopy` "fails" with exit code 1 and the agent copies the tree again
+
+* **Cause:** robocopy exit codes 0–7 are success (1 = files copied, 2 = extras detected,
+  3 = both, 7 = failures *and* copies). Same class: `findstr` 1 = no match, `fc` 1 = files differ,
+  `git grep` 1 = no hit.
+* **Fix:** a non-zero-is-not-failure allowlist:
+  ```powershell
+  robocopy $src $dst /MIR
+  if ($LASTEXITCODE -gt 7) { throw "robocopy failed: $LASTEXITCODE" }
+  ```
+
+## 11. `if ($?)` reports failure although the program exited 0
+
+* **Cause:** `$?` is a Boolean about the last *cmdlet*, and in 5.1 a native program writing to
+  stderr sets it `$false` — which `git`, `pip`, `npm`, and most compilers do on success.
+* **Fix:** read `$LASTEXITCODE`. Keep `$ErrorActionPreference='Stop'` for cmdlets. Do not merge
+  stderr into the error stream with `2>&1` when the program logs to stderr; use `*>` to a file,
+  or capture the two streams separately in the harness.
+
+## 12. Chinese/Japanese output becomes `???` or `ä¸­æ–‡`
+
+* **Cause:** the console uses the OEM codepage (cp936 on zh-CN, cp437/cp1252 on en-US) while the
+  harness decodes UTF-8. `chcp 65001` changes it for cmd but breaks some legacy tools, and it does
+  not affect the *pipe* encoding PowerShell uses for child output.
+* **Fix:** set the child's environment, not just the console:
+  ```powershell
+  [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+  $OutputEncoding = [Console]::OutputEncoding
+  ```
+  plus `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8` for Python. Write files as UTF-8 **without BOM**.
+
+## 13. Redirected files are unreadable / `git diff` shows every line changed
+
+* **Cause:** 5.1 `Out-File` / `>` writes **UTF-16LE with BOM**; PowerShell here-strings emit
+  CRLF; `core.autocrlf=true` rewrites on checkout.
+* **Fix:** `Set-Content -Encoding utf8NoBOM` (7) / `[IO.File]::WriteAllText` with
+  `UTF8Encoding($false)`; ship `.gitattributes` with `* text=auto eol=lf` for scripts and
+  `*.ps1 text eol=crlf` if you must.
+
+## 14. `'C:\Program' is not recognized`
+
+* **Cause:** an unquoted path with spaces, or the *opposite*: `cmd /c "C:\Program Files\x.exe" /c "a b"`
+  where cmd's outer-quote stripping rule (four conditions) decides whether the quotes survive.
+* **Fix:** never hand a spaced path to a shell unquoted; better, launch argv so no shell sees it.
+  If you must use `cmd /c`, keep exactly one command per call.
+
+## 15. `The system cannot find the path specified` for a path that clearly exists
+
+* **Cause A:** >260 chars (`MAX_PATH`) — typical in `node_modules`, deep test fixtures, or a long
+  temp dir. Error text looks like a syntax failure.
+* **Cause B:** a trailing `\` before a closing quote ate the quote (§16).
+* **Fix:** enable `LongPathsEnabled`, use `\\?\`-prefixed absolute paths, shorten the root
+  (`subst X: C:\very\long`), or move the build dir (`spt` / shorter `TMP`).
+
+## 16. The next argument got swallowed / became part of the previous one
+
+```console
+$ wexec parse -- 'prog "C:\Program Files\x\" next arg'
+argc = 2
+  argv[0] = "prog"
+  argv[1] = "C:\\Program Files\\x\" next arg"
+```
+
+* **Cause:** `2n+1` backslashes before `"` produce a *literal* quote and do **not** end the quoted
+  region. A trailing `\"` therefore continues the argument.
+* **Fix:** drop the trailing separator, or double it (`\\` before the closing quote). Do this in
+  code (`winquote.Quote`), never by hand — that is R10.
+
+## 17. Command hangs until the harness timeout
+
+* **Cause:** the program prompts (git credentials, `npm init`, `docker login`, `pip` confirmations,
+  pagers like `less`/`more`) and there is no TTY.
+* **Fix:** non-interactive flags always: `-y/--yes`, `--quiet`, `CI=true`,
+  `GIT_TERMINAL_PROMPT=0`, `GIT_PAGER=cat`, `PAGER=cat`, `DEBIAN_FRONTEND=noninteractive`
+  equivalents; feed stdin from `NUL`/`$null`. Treat a prompt as a policy failure, not a retry.
+
+## 18. `/dev/null` creates files, or `Out-File : Could not find a part of the path '\dev\null'`
+
+* **Fix:** PowerShell `> $null` or `| Out-Null`; cmd `>nul`; `/dev/null` only inside Git Bash/WSL.
+
+## 19. `~` and `$HOME` appear as literal text inside a file name
+
+* **Cause:** cmd has no tilde expansion; PowerShell resolves `~` only in provider paths, so
+  `git show HEAD:~/x` or `cat ~/cfg.json` passes the literal `~/…` to the child.
+* **Fix:** let the harness expand before exec, or `$env:USERPROFILE`; use absolute paths in
+  anything a native tool reads.
+
+## 20. `taskkill /IM node.exe` and friends: path conversion inside Git Bash
+
+* **Cause:** MSYS rewrites arguments that start with `/` into Windows paths — `/IM` becomes
+  `C:\Program Files\Git\IM`.
+* **Fix:** `MSYS_NO_PATHCONV=1` and `MSYS2_ARG_CONV_EXCL='*'`, or double the slash (`//IM`), or
+  run Windows tools outside Git Bash.
+
+## 21. The command worked when run by hand and failed from the agent
+
+* **Causes to check, in order:** different PATH (service account, no user profile), 32/64-bit
+  redirection (`C:\Windows\SysWOW64` vs `System32`), elevation (UAC virtualization writes to
+  `VirtualStore`), an execution-policy block (`powershell.exe` script won't run), antivirus or
+  Mark-of-the-Web on a downloaded exe (`Unblock-File`), a mapped drive absent in the service
+  session, and a working directory that is `C:\Windows\System32`.
+* **Fix:** the harness must report shell, cwd, and the resolved executable path (`wexec run`
+  returns `resolvedPath`), so "works manually" becomes a diffable comparison.
+
+## 22. `for /f` / `%i` works in a prompt but not in a `.bat`
+
+* **Cause:** in batch files, loop variables and sometimes `%` need doubling (`%%i`), and delayed
+  expansion (`!VAR!`) must be enabled for values written inside a block.
+* **Fix:** prefer PowerShell scripts over `.bat` for anything with logic; if a `.bat` is required,
+  `setlocal EnableDelayedExpansion`.
+
+## 23. `mkdir` output text or `cd` did not persist
+
+* **Cause:** `cd` / `Set-Location` affects only that process — every tool call is a new process.
+* **Fix:** pass an explicit working directory per call (`wexec run --dir`, `git -C <path>`), never
+  rely on session state. Same for `set X=1`.
+
+## 24. Git says `dubious ownership` (or silently refuses)
+
+* **Cause:** the repo is owned by another account (common after a VM/WSL or admin-clone switch).
+* **Fix:** `git config --global --add safe.directory <path>`; do not "fix" it by re-quoting the
+  git command.
+
+## 25. Symlinks, junctions and permissions
+
+* **Cause:** `New-Item -ItemType SymbolicLink` needs Developer Mode or elevation; a checkout with
+  symlinks under `core.symlinks=false` yields text files containing the target path.
+* **Fix:** `git config core.symlinks true` + enable Developer Mode, or use junctions
+  (`New-Item -ItemType Junction`) which do not require elevation on the same volume.

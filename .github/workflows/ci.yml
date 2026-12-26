@@ -1,0 +1,109 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "not gofmt-clean:"; echo "$out"; exit 1; fi
+
+      - name: vet
+        run: go vet ./...
+
+      # Fails if rules/antipatterns.json or the markdown assets drifted from the copies
+      # compiled into the binary (internal/lint/rules_gen.go, internal/assets/assets_gen.go).
+      - name: generate is up to date
+        run: |
+          go generate ./...
+          git diff --exit-code || {
+            echo "generated files are stale; run: go generate ./..."
+            git diff --stat
+            exit 1
+          }
+
+      # The CPython vectors are the conformance anchor: prove the committed fixture still
+      # matches subprocess.list2cmdline on this interpreter.
+      - name: golden vectors match CPython
+        run: python3 testdata/gen_list2cmdline.py --check
+
+      - name: tests
+        run: go test -race -count=1 ./...
+
+      - name: integration tests without -race (timing sensitive)
+        run: go test -count=1 ./cmd/wexec/
+
+      - name: smoke the CLI from the docs
+        run: |
+          go build -o /tmp/wexec ./cmd/wexec
+          /tmp/wexec version
+          /tmp/wexec quote --verify -- git commit -m 'fix: handle "quoted" & <angle> tokens'
+          /tmp/wexec parse -- 'prog "C:\Program Files\x\" next arg'
+          /tmp/wexec doctor --json > /dev/null
+          /tmp/wexec escapes | head -5
+          /tmp/wexec snippet | head -5
+
+  cross:
+    name: cross-compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # The Windows-only code paths (process groups, taskkill, PATHEXT) are verified here by
+      # compilation; behaviour is covered by unit tests that run on every platform.
+      - name: build every target
+        run: make cross
+      - name: windows build of all packages
+        run: make windows-check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wexec-binaries
+          path: dist/wexec-*
+          if-no-files-found: error
+
+  windows:
+    name: windows host smoke
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: build
+        shell: pwsh
+        run: |
+          go build -o wexec.exe ./cmd/wexec
+          go build -o argecho.exe ./cmd/argecho
+      # The checks a Linux runner cannot make: PATHEXT resolution, .cmd shims, real
+      # CreateProcessW quoting, tree kill, codepage behaviour.
+      - name: smoke
+        shell: pwsh
+        run: ./scripts/win-smoke.ps1 -Wexec ./wexec.exe
+      - name: go tests on windows
+        shell: pwsh
+        run: go test -count=1 ./...

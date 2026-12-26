@@ -1,0 +1,71 @@
+name: release
+
+# Triggered by a version tag:  git tag v1.0.0 && git push origin v1.0.0
+# Uses only actions/* and the gh CLI preinstalled on the runner - this project takes no
+# third-party actions, the same rule as taking no Go dependencies.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: verify before publishing
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go generate ./...
+          git diff --exit-code || { echo "generated files are stale"; exit 1; }
+          go test -count=1 ./...
+
+      - name: build and package
+        run: make dist
+
+      - name: source archive
+        run: |
+          tar --exclude-vcs -czf "dist/wexec-${GITHUB_REF_NAME}-source.tar.gz" \
+            --transform "s,^,wexec-${GITHUB_REF_NAME}/," $(git ls-files)
+
+      - name: checksums
+        run: cd dist && sha256sum wexec-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: release notes
+        run: |
+          cat > dist/NOTES.md <<'EOF'
+          Static single-binary releases: no dependencies, no installer, no network.
+
+          | file | for |
+          |------|-----|
+          | `wexec-windows-amd64.exe` | 64-bit Intel/AMD Windows 10 and 11 - what most agents need |
+          | `wexec-windows-arm64.exe` | ARM Windows (Snapdragon X, Surface Pro 11) |
+          | `wexec-linux-*` / `wexec-darwin-*` | running the quoter and linter in CI |
+
+          Verify against `SHA256SUMS.txt`, then:
+
+          ```console
+          wexec.exe doctor --json
+          wexec.exe run -- git status --short
+          ```
+
+          Contract: `docs/SPEC.md` · Rules: `rules/antipatterns.json` · Harness block: `snippets/AGENTS.md`
+          EOF
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "wexec $GITHUB_REF_NAME" \
+            --notes-file dist/NOTES.md \
+            dist/wexec-windows-* dist/wexec-linux-* dist/wexec-darwin-* \
+            dist/SHA256SUMS.txt dist/NOTES.md "dist/wexec-${GITHUB_REF_NAME}-source.tar.gz"

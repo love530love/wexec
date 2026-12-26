@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wexec-dev/wexec/rules/antipatterns.schema.json",
+  "title": "Windows Execution Contract - antipattern ruleset",
+  "type": "object",
+  "required": ["name", "version", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "comment": { "type": "string" },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "required": ["id", "title", "shells", "pattern", "severity", "why", "fix"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Z0-9]+(-[A-Z0-9]+)*$",
+          "description": "Unique, stable, uppercase kebab identifier. Never rename an id that has shipped: harnesses branch on it."
+        },
+        "title": { "type": "string", "minLength": 3 },
+        "shells": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["cmd", "powershell", "pwsh", "bash", "direct"] },
+          "description": "Shells for which this rule fires. The engine normalises pwsh to powershell because both share PowerShell syntax."
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "description": "RE2-compatible regex (Go regexp) applied to the whole command string. No lookaround: RE2 rejects (?! / (?=). Use \\b and alternation instead."
+        },
+        "severity": {
+          "enum": ["error", "warn", "info"],
+          "description": "error = will fail or corrupt data (exit 2), warn = fails on some hosts (exit 1), info = robustness only (exit 0)."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 20,
+          "description": "The mechanism, not the symptom. A model that knows why stops re-trying the same re-quote."
+        },
+        "fix": {
+          "type": "string",
+          "minLength": 5,
+          "description": "The replacement instruction, imperative."
+        },
+        "fixExample": {
+          "type": "string",
+          "description": "One copyable command that is correct on Windows."
+        },
+        "context": {
+          "enum": ["", "doctor"],
+          "description": "\"doctor\" marks an environment probe that the command matcher skips; empty (or absent) means a normal command rule."
+        }
+      }
+    }
+  }
+}
