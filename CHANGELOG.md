@@ -41,7 +41,9 @@ First public release of the Windows Execution Contract and its reference impleme
   round-trips, CLI integration tests asserting the documented outputs and exit codes, and
   `TestEmbeddedRulesUpToDate` to prevent the embedded ruleset drifting from `rules/`.
 
-### Fixed (found by the first CI run on a real Windows host, 2026-12-27)
+## [1.0.1] - 2026-12-27
+
+### Fixed (found by the first CI run on a real Windows host)
 
 - `run --shell cmd` dropped `argv[0]` before quoting the payload, so the documented form
   `wexec run --shell cmd -- 'exit /b 3'` failed with `winquote: empty argv`. The payload is now
