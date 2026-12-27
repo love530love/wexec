@@ -31,8 +31,9 @@ func TestDryRunRendersExactCommandLine(t *testing.T) {
 }
 
 // TestResolveRendersLowercasePathext pins the Windows-only behaviour the smoke run depends on:
-// argv[0] becomes the absolute path, and the extension is rendered as it exists on disk
-// (`findstr.exe`), not as PATHEXT spells it (`findstr.EXE`).
+// argv[0] becomes an absolute path, and the extension is rendered as it exists on disk
+// (`findstr.exe`), not as PATHEXT spells it (`findstr.EXE`). The directory part is inherited
+// verbatim from PATH, so its casing belongs to the host and is not asserted.
 func TestResolveRendersLowercasePathext(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("PATHEXT resolution is Windows-only")
@@ -41,15 +42,17 @@ func TestResolveRendersLowercasePathext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(os.Getenv("SystemRoot"), "System32", "findstr.exe")
-	if res.ResolvedPath != want {
-		t.Errorf("ResolvedPath = %q, want %q", res.ResolvedPath, want)
+	if !filepath.IsAbs(res.ResolvedPath) {
+		t.Errorf("ResolvedPath = %q, want an absolute path", res.ResolvedPath)
 	}
-	if !strings.HasPrefix(res.CommandLine, want) {
-		t.Errorf("CommandLine = %q, want it to start with %q", res.CommandLine, want)
+	if base := filepath.Base(res.ResolvedPath); base != "findstr.exe" {
+		t.Errorf("ResolvedPath base = %q, want %q", base, "findstr.exe")
 	}
-	if strings.Contains(res.CommandLine, ".EXE") {
-		t.Errorf("PATHEXT extension must be rendered lowercase: %q", res.CommandLine)
+	if !strings.HasPrefix(res.CommandLine, res.ResolvedPath) {
+		t.Errorf("CommandLine = %q, want it to start with %q", res.CommandLine, res.ResolvedPath)
+	}
+	if strings.Contains(res.ResolvedPath, ".EXE") {
+		t.Errorf("PATHEXT extension must be rendered lowercase: %q", res.ResolvedPath)
 	}
 }
 

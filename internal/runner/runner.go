@@ -156,6 +156,12 @@ func finish(res *Result, cmd *exec.Cmd, waitErr error, out, errb bytes.Buffer, s
 
 // Resolve maps a bare command name to a real file, honouring PATHEXT so that
 // npm.cmd / npx.cmd / yarn.cmd work without forcing a shell.
+// Resolve applies the Windows PATHEXT search that CreateProcessW does not: it turns a bare
+// program name into the absolute path that will actually run, so `npm` becomes npm.cmd rather
+// than failing with "not a valid Win32 application". The directory part of the result is copied
+// verbatim from PATH, so its letter casing belongs to the host; only the extension is normalised.
+// On non-Windows hosts it is a no-op, and a name that already has an extension or a separator is
+// returned untouched.
 func Resolve(name string) string {
 	if runtime.GOOS != "windows" {
 		return name
