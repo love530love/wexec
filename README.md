@@ -134,7 +134,7 @@ make test        # go test ./...   (7 packages with tests, no network, no Window
 make cross       # builds windows/amd64, windows/arm64, linux/amd64, linux/arm64, darwin/arm64
 ```
 
-Rules are data, not code: `rules/antipatterns.json` (32 rules with `why` + `fix` +
+Rules are data, not code: `rules/antipatterns.json` (35 rules with `why` + `fix` +
 `fixExample`) can be consumed directly by any harness, no binary needed.
 `TestEmbeddedRulesUpToDate` fails CI if the embedded copy drifts from that file.
 
@@ -143,7 +143,7 @@ Rules are data, not code: `rules/antipatterns.json` (32 rules with `why` + `fix`
 ```
 docs/SPEC.md              normative contract (R1–R12, conformance checklist)
 docs/ESCAPES.md           bash / cmd / PowerShell escape table
-docs/PITFALLS.md          25 error text -> real cause -> verified fix
+docs/PITFALLS.md          29 error text -> real cause -> verified fix
 docs/RECIPES.md           verified transcripts: git, paths, JSON, env, exit codes
 rules/antipatterns.json   machine-readable lint rules (the reusable artifact)
 rules/antipatterns.schema.json  schema for the above
@@ -159,7 +159,7 @@ scripts/win-smoke.ps1     real-host verification (CI's windows job)
 
 ## Status
 
-v1.0.0 — contract frozen for R1–R12; ruleset and tooling active. The correctness of the
+v1.1.0 — contract frozen for R1–R12 (WEC v1); ruleset and tooling active. The correctness of the
 contract is host-independent on purpose: the rules are data and the algorithms are pure, so
 Linux CI proves them, and the `windows` job in `.github/workflows/ci.yml` only confirms the
 Win32 layer on a real host (`scripts/win-smoke.ps1`: PATHEXT, `.cmd` shims, tree kill,

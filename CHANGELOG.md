@@ -41,6 +41,31 @@ First public release of the Windows Execution Contract and its reference impleme
   round-trips, CLI integration tests asserting the documented outputs and exit codes, and
   `TestEmbeddedRulesUpToDate` to prevent the embedded ruleset drifting from `rules/`.
 
+## [1.1.0] - 2026-12-27
+
+### Added
+
+- **Ruleset 1.1.0**: three rules taken from one day of failures on a Git Bash host, each with the
+  reproduction measured on that host. `BASH-DEFAULT-SIDE-EFFECT` (`${v=x}` assigns and expands, so
+  a file name built from it carried the literal and overwrote a shared artifact), `BG-TRAILING-AMP`
+  (a trailing `&` inside a task the harness already runs in the background: the wrapper waits on
+  its direct child, exits 0, and the completion notice arrives mid-render), `PYTHON-ISOLATED-ENV`
+  (`python -I` implies `-E`, which drops `PYTHONIOENCODING`/`PYTHONUTF8` and leaves stdout on
+  cp1252). 35 rules total: 15 error, 16 warn, 4 info.
+- `docs/PITFALLS.md` entries 26-29 and five rows in the wrong-recipes table in `docs/RECIPES.md`. Entry 29 is documented as a pitfall rather than a lint rule on purpose: `make cross` after `export GOCACHE=...` fails under MSYS2 make because recipes start in a cleaned environment (probe: `GOCACHE=SENTINEL make` showed `[GOCACHE=[]]`), which no command string can express - it is the harness layer, and flagging every `make` would be noise.
+
+### Changed
+
+- `MSYS-PATHCONV` now fires on a native Windows tool given a single-slash flag in bash
+  (`schtasks /query`, `tasklist /fo`, `reg /f`, `icacls /grant`, ...), not only on a `/flag`
+  followed by a `C:\` path. The reason is the silent direction: `schtasks /query /fo CSV | grep
+  -i comfy` returned empty output with exit 0 on a host holding four matching tasks, and an empty
+  result is read as evidence of absence. The fix text now leads with the double-slash form, which
+  needs no environment, and asks for a positive control before any "does not exist" conclusion.
+- The same pattern no longer matches the literal `MSYS_NO_PATHCONV`, so a command is not flagged
+  for naming the workaround, and `fixExample` is `taskkill //PID 1234 //T //F` - a fix example that
+  its own rule rejects is not an example. Rule ids are unchanged, so this is a minor release.
+
 ## [1.0.2] - 2026-12-27
 
 ### Fixed

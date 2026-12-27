@@ -69,6 +69,10 @@ func TestCheckDetectsKnownAntipatterns(t *testing.T) {
 		{"powershell", `Write-Host "price ` + "`${x}" + `" ; if ($?) { exit 0 }`, "EXIT-VS-DOLLARQ"},
 		{"bash", `sudo apt-get install -y make`, "SUDO"},
 		{"cmd", `copy a b & del c`, "CMD-AND-IN-STRING"},
+		{"bash", `schtasks /query /fo CSV /v | grep -i comfy`, "MSYS-PATHCONV"},
+		{"bash", `for f in a b; do cp "$f" "${f=v3}.bak"; done`, "BASH-DEFAULT-SIDE-EFFECT"},
+		{"bash", `nohup ffmpeg -i in.mp4 out.mp4 > build.log 2>&1 &`, "BG-TRAILING-AMP"},
+		{"bash", `python -I audit.py`, "PYTHON-ISOLATED-ENV"},
 	}
 	for _, c := range cases {
 		rep := rs.Check(c.shell, c.command)
@@ -103,6 +107,20 @@ func TestCheckIgnoresCleanCommands(t *testing.T) {
 	// direct form never lints shell syntax.
 	if rep := rs.Check("direct", `echo $(date) > /dev/null`); len(rep.Findings) != 0 {
 		t.Errorf("direct form must not apply shell rules, got %v", ids(rep.Findings))
+	}
+	// The Git Bash forms that are correct must stay clean, including the double-slash
+	// workaround and the side-effect-free default expansion.
+	bashClean := []string{
+		`taskkill //PID 1234 //T //F`,
+		`out="mix_${p:-house_vertical}.json"; echo "$out"`,
+		`for prof in house platform; do echo "mix_${prof}.json"; done`,
+		`ffmpeg -i in.mp4 -c:a aac -b:a 192k out.m4a > build.log 2>&1`,
+		`MSYS2_ARG_CONV_EXCL='*' schtasks //query //fo CSV`,
+	}
+	for _, c := range bashClean {
+		if rep := rs.Check("bash", c); len(rep.Findings) != 0 {
+			t.Errorf("clean bash command flagged: %q -> %v", c, ids(rep.Findings))
+		}
 	}
 }
 

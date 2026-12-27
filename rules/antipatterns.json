@@ -1,7 +1,7 @@
 {
   "$schema": "./antipatterns.schema.json",
   "name": "Windows Execution Contract - antipattern rules",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "comment": "Machine-readable rules. Any agent harness can load this file: for the target shell, match `pattern` (RE2-compatible regex, applied to the command string) against rules whose `shells` list contains that shell. Severity: error = will fail or corrupt, warn = fails on some hosts, info = style/robustness. `context: \"doctor\"` marks environment probes that the command matcher skips. Rules are data: add one here and `go generate ./...` embeds it, so no Go code changes are needed.",
   "rules": [
     {
@@ -330,11 +330,11 @@
       "shells": [
         "bash"
       ],
-      "pattern": "MSYS_NO_PATHCONV|/[a-zA-Z]+\\s+C:\\\\",
+      "pattern": "/[a-zA-Z]+\\s+C:\\\\|\\b(schtasks|tasklist|taskkill|findstr|reg|netsh|powercfg|fsutil|icacls|takeown|wevtutil|vssadmin|bcdedit|cipher)\\s+/[A-Za-z]",
       "severity": "warn",
-      "why": "MSYS2 converts arguments starting with / into Windows paths and prefixes them with the Git install dir, so `taskkill /IM x.exe` becomes C:\\Program Files\\Git\\IM, and `/c` flags are mangled.",
-      "fix": "Set MSYS_NO_PATHCONV=1 and MSYS2_ARG_CONV_EXCL='*', or double the slash (//IM), or avoid Git Bash for Windows-tool invocations.",
-      "fixExample": "MSYS_NO_PATHCONV=1 taskkill /IM node.exe /F"
+      "why": "MSYS2 converts arguments starting with / into Windows paths and prefixes them with the Git install dir, so `taskkill /IM x.exe` becomes C:\\Program Files\\Git\\IM, and `/c` flags are mangled. The failure mode is worse than an error: `schtasks /query /fo CSV | grep x` returns empty output with exit 0, which reads as 'the scheduled task does not exist'.",
+      "fix": "Double the slash (//IM, //PID) - it needs no environment at all - or set MSYS_NO_PATHCONV=1 and MSYS2_ARG_CONV_EXCL='*' in the same command, because the environment resets between harness calls. Treat an empty result from a native tool as unproven: re-run without the filter and check you get rows at all.",
+      "fixExample": "taskkill //PID 1234 //T //F"
     },
     {
       "id": "CR-LF",
@@ -414,6 +414,44 @@
       "why": "There is no TTY in an agent harness. An interactive prompt hangs until the timeout and is then reported as a syntax error.",
       "fix": "Pass non-interactive flags: -y/--yes, --quiet, CI=true, GIT_TERMINAL_PROMPT=0, and feed stdin from NUL / $null.",
       "fixExample": "npm.cmd init -y; pip install -y -q pkg; GIT_TERMINAL_PROMPT=0 git fetch"
+    },
+    {
+      "id": "BASH-DEFAULT-SIDE-EFFECT",
+      "title": "${var=value} assigns the variable, it is not a default",
+      "shells": [
+        "bash"
+      ],
+      "pattern": "\\$\\{[A-Za-z_][A-Za-z0-9_]*=",
+      "severity": "warn",
+      "why": "In bash `${v=x}` means assign x to v when v is unset, then expand v. So it mutates state instead of only reading it, and when the expansion lands in a generated file name the write goes to the wrong or duplicated path. Nothing errors: the command succeeds and the damaged artifact is invisible until it is read back.",
+      "fix": "Use `${v:-x}` for a side-effect-free default. When a variable builds a file or directory name, echo the expanded path before the command that writes it, or enumerate the cases with an explicit loop instead of relying on an expansion.",
+      "fixExample": "for prof in house platform; do out=\"mix_${prof}.json\"; echo \"$out\"; qc --json \"$out\"; done"
+    },
+    {
+      "id": "BG-TRAILING-AMP",
+      "title": "A trailing & orphans the work from the wrapper that reports it done",
+      "shells": [
+        "bash"
+      ],
+      "pattern": "(^|[;&[:space:]])&[[:space:]]*$",
+      "severity": "warn",
+      "why": "A background runner waits on the shell process it started, not on grandchildren that shell forked. `cmd &` makes that shell exit 0 at once, so the completion notification arrives while cmd is still writing its output; the exit code says success and the file is partial or absent. Reading the product at that moment reports a result that never happened yet.",
+      "fix": "Write the command in foreground form inside the background task - the harness already detaches it - and raise its timeout instead of adding &. For parallel work, start one background task per command. After any completion notice, verify the artifact exists and its size stopped growing before consuming it.",
+      "fixExample": "ffmpeg -i in.mp4 -c:a aac -b:a 192k out.m4a   # submit as the task itself: no &, no nohup"
+    },
+    {
+      "id": "PYTHON-ISOLATED-ENV",
+      "title": "python -I also drops PYTHONUTF8 and PYTHONIOENCODING",
+      "shells": [
+        "cmd",
+        "powershell",
+        "bash"
+      ],
+      "pattern": "\\bpython[\\w.]*\\b[^|;&\\n]*\\s-I\\b",
+      "severity": "warn",
+      "why": "-I implies -E, so every PYTHON* variable is ignored, including PYTHONUTF8 and PYTHONIOENCODING. stdout then falls back to the host codepage (cp1252 on en-US, cp936 on zh-CN) and the script dies on its first non-ASCII print with `UnicodeEncodeError: 'charmap' codec can't encode character`, which is commonly blamed on corrupt input data instead of on the flag.",
+      "fix": "Re-open the stream inside the script instead of removing -I: sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8'). Isolated mode is the correct way to run code against an untrusted tree, so the fix belongs in the script.",
+      "fixExample": "python -I -c \"import io,sys; sys.stdout=io.TextIOWrapper(sys.stdout.buffer,encoding='utf-8'); print('ok')\""
     }
   ]
 }

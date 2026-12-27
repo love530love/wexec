@@ -202,7 +202,7 @@ facts that differ: `&&` support, quote handling, and the null device.
 6. Confirm the interpreter exists (`wexec doctor`) before the first command of a session, and
    cache the decision for the session.
 
-All six are implemented as machine-readable rules in `rules/antipatterns.json` (32 rules,
+All six are implemented as machine-readable rules in `rules/antipatterns.json` (35 rules,
 each with `id`, `shells`, `severity`, `why`, `fix`, `fixExample`) so a harness can lint without
 shipping a binary.
 

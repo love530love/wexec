@@ -178,6 +178,12 @@ argc = 2
   `C:\Program Files\Git\IM`.
 * **Fix:** `MSYS_NO_PATHCONV=1` and `MSYS2_ARG_CONV_EXCL='*'`, or double the slash (`//IM`), or
   run Windows tools outside Git Bash.
+* **The dangerous direction is silence, not an error:** `schtasks /query /fo CSV | grep comfy`
+  returned *empty output, exit 0* on a host with four matching tasks (2026-12-27, verified: the
+  same command with `MSYS2_ARG_CONV_EXCL='*'` in it returned 627 lines and 4 hits). A query that
+  comes back empty is what an agent reads as "this thing does not exist", so the wrong conclusion
+  is reached without any failure to investigate. Before concluding absence from an empty result,
+  run one positive control with the filter removed and check you get rows at all.
 
 ## 21. The command worked when run by hand and failed from the agent
 
@@ -214,3 +220,64 @@ argc = 2
   symlinks under `core.symlinks=false` yields text files containing the target path.
 * **Fix:** `git config core.symlinks true` + enable Developer Mode, or use junctions
   (`New-Item -ItemType Junction`) which do not require elevation on the same volume.
+
+## 26. `UnicodeEncodeError: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>`
+
+* **Cause:** the script ran under `python -I`, and `-I` implies `-E`, which discards every `PYTHON*`
+  environment variable — including the `PYTHONIOENCODING=utf-8` / `PYTHONUTF8=1` that were set to
+  fix exactly this. stdout then falls back to the host ANSI codepage (cp1252 on en-US, cp936 on
+  zh-CN) and the first non-ASCII print kills the run. The message looks like bad bytes in the input
+  data, so agents go looking for a corrupt file; it is the flag.
+* **Fix:** wrap the stream inside the script, since isolated mode is the correct way to run code
+  against an untrusted tree:
+  ```python
+  import io, sys
+  sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
+  ```
+  Verified 2026-12-27 on a cp1252 host, `PYTHONIOENCODING=utf-8` exported for all three runs:
+  `python -I -c "print('中文')"` → UnicodeEncodeError, exit 1 · `python -c "print('中文')"` → `中文`,
+  exit 0 · `python -I` with the wrapper above → `中文 ok`, exit 0. `python -I -c` printing
+  `sys.stdout.encoding` reports `cp1252`, which is the proof that the variable never arrived.
+  Dropping `-I` also "works" and is the wrong fix.
+
+## 27. The background task reported success and its output file is missing or half-written
+
+* **Cause:** the command string ended with `&` (or was `nohup … &`) *inside* a task the harness
+  already runs in the background. The wrapper waits on the shell process it started; `&` moves the
+  real work into a grandchild, so the shell exits 0 immediately and the completion notice fires —
+  with `cmd` still running and writing. Observed 2026-12-27: the notice said "processes appear to
+  have exited" seconds into a multi-minute render, and reading the product then gave an empty file.
+* **Fix:** submit the foreground form (`ffmpeg -i in.mp4 out.mp4`), raise the task's timeout, and
+  start one background task per parallel job. Never treat "process exited" as "work finished":
+  verify the artifact exists, its byte size is stable across two reads, and a completion marker
+  line is present in its log.
+
+## 28. A file named after a variable's own name, or an artifact silently overwritten
+
+* **Cause:** `${p=house_vertical}` in bash is not a default value — it is *assign `house_vertical`
+  to `p` if unset, then expand `p`*. Used to build an output name it writes the literal alternative
+  into the filename and clobbers whatever already lives there. Real damage on 2026-12-27: one QC
+  report landed as `ep04_v3_house_vertical.json` and a shared `ep04_v3.md` was overwritten, losing
+  a result set. Nothing fails, so nothing is reported.
+* **Fix:** `${p:-house_vertical}` is the side-effect-free default. For any command whose file name
+  comes from a variable, `echo` the expanded path before the write, or enumerate the cases
+  explicitly (`for prof in house platform; do …`) instead of relying on an expansion to carry the
+  distinction.
+
+## 29. `build cache is required, but could not be located: GOCACHE is not defined and %LocalAppData% is not defined`
+
+* **Cause:** this is MSYS2/cygwin `make` (GNU Make 4.4.1, `Built for x86_64-pc-cygwin`) launching the
+  recipe in a *cleaned* environment: variables exported in the calling shell do not arrive. Measured
+  2026-12-27 with a probe target - `GOCACHE=SENTINEL make -f probe.mk probe` printed `[GOCACHE=[]]`
+  while `[HOME=/home/love]` survived. So the Windows `go.exe` in the recipe gets no GOCACHE, no
+  usable `%LocalAppData%`, and an MSYS `/home/...` it cannot use - it aborts before compiling. The
+  identical command run in the same shell **outside** make succeeds, which makes it look like make
+  broke the toolchain.
+* **Fix:** pass the variable where make will forward it - as a make argument, or export the whole
+  environment with `-e`:
+  ```sh
+  make GOCACHE="$LOCALAPPDATA/go-build" cross     # verified: builds all five targets
+  make -e fmt-check                               # verified: exits 0
+  ```
+  Do not "fix" this by editing the Makefile or by moving caches: the Makefile is correct on a host
+  where the environment propagates (Linux CI), and this is the harness layer's problem.

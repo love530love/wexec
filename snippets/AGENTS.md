@@ -52,6 +52,14 @@ Shell in use: <SHELL> (<VERSION>). Do not assume another one.
 10. If a command fails with a PARSE error (InvalidEndOfLine, UnexpectedToken, "syntax of the
     command is incorrect", "not recognized"), do not re-quote it a second time: switch form
     (argv, or a -File script) or state the missing prerequisite. Two syntax retries maximum.
+11. Under Git Bash, a native Windows tool given /flag can return EMPTY output with exit 0, because
+    MSYS rewrote the flag into a path. Write //flag, and never read an empty result as "does not
+    exist" until one unfiltered control run proves the query can return rows.
+12. ${v=x} assigns and then expands; ${v:-x} is the side-effect-free default — relevant whenever a
+    variable builds a file name. Do not append & to a command the harness already runs in the
+    background: the wrapper waits on its direct child, so it reports completion while the work is
+    still running. `python -I` ignores PYTHONIOENCODING (-I implies -E), so re-open sys.stdout to
+    UTF-8 inside the script.
 ```
 
 Replace `<SHELL>` / `<VERSION>` from `wexec doctor --json` output (`recommended`, and the

@@ -231,6 +231,11 @@ native arguments to be lost; add `--%` for those calls.
 | `echo @text > out.txt` | leading `@` is a cmd redirection quirk; `>` writes UTF-16LE on 5.1 | write the file with the editor API, or `Set-Content -Encoding utf8` |
 | `python -c "import x; print('a')"` | nested quotes collapse | `-c` code in a file: `python script.py` |
 | `curl -o- https://x \| bash` | `curl` is an alias to `Invoke-WebRequest`; no `bash` on PATH | `curl.exe -o f https://x`, then run `f` explicitly |
+| `schtasks /query /fo CSV \| grep x` (Git Bash) | empty output, **exit 0** — MSYS ate `/query`, so "no such task" is a false conclusion | `MSYS2_ARG_CONV_EXCL='*' schtasks //query //fo CSV`, and positive-control the empty result |
+| `cmd &` inside a background task | the wrapper waits on its direct child, so it reports completion while `cmd` still writes | submit the foreground form, raise the timeout, verify the artifact stopped growing |
+| `cp a "${a=v3}.bak"` | `${a=v3}` assigns then expands, so the name carries the literal and clobbers a file | `${a:-v3}` for a default, and `echo` the path before any variable-built filename |
+| `python -I -c "print('中文')"` with `PYTHONIOENCODING=utf-8` | `-I` implies `-E`, so the variable is dropped and stdout is cp1252 → UnicodeEncodeError | wrap `sys.stdout` in the script; keep `-I` for untrusted trees |
+| `export GOCACHE=x && make cross` under MSYS2 make | the recipe env is cleaned, so `go.exe` aborts with "build cache is required, but could not be located" | `make GOCACHE="$LOCALAPPDATA/go-build" cross`, or `make -e` |
 
 Full list with causes: [PITFALLS.md](PITFALLS.md). The rules behind it:
 [`rules/antipatterns.json`](../rules/antipatterns.json).
