@@ -11,19 +11,45 @@ import (
 )
 
 func TestDryRunRendersExactCommandLine(t *testing.T) {
+	// The program must be absent from PATH. Resolve() legitimately rewrites argv[0] into the
+	// PATHEXT-resolved absolute path on Windows, and the first Windows CI run caught this test
+	// asserting a bare `git` there - the rendering rules are what is under test, not the lookup.
 	res, err := Run(Options{
-		Argv:   []string{"git", "commit", "-m", `fix: "x" & y`},
+		Argv:   []string{"wexec-absent-program", "commit", "-m", `fix: "x" & y`},
 		DryRun: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `git commit -m "fix: \"x\" & y"`
+	want := `wexec-absent-program commit -m "fix: \"x\" & y"`
 	if res.CommandLine != want {
 		t.Errorf("CommandLine = %q, want %q", res.CommandLine, want)
 	}
 	if res.Form != "argv" {
 		t.Errorf("Form = %s, want argv", res.Form)
+	}
+}
+
+// TestResolveRendersLowercasePathext pins the Windows-only behaviour the smoke run depends on:
+// argv[0] becomes the absolute path, and the extension is rendered as it exists on disk
+// (`findstr.exe`), not as PATHEXT spells it (`findstr.EXE`).
+func TestResolveRendersLowercasePathext(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("PATHEXT resolution is Windows-only")
+	}
+	res, err := Run(Options{Argv: []string{"findstr", "/b", "x"}, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(os.Getenv("SystemRoot"), "System32", "findstr.exe")
+	if res.ResolvedPath != want {
+		t.Errorf("ResolvedPath = %q, want %q", res.ResolvedPath, want)
+	}
+	if !strings.HasPrefix(res.CommandLine, want) {
+		t.Errorf("CommandLine = %q, want it to start with %q", res.CommandLine, want)
+	}
+	if strings.Contains(res.CommandLine, ".EXE") {
+		t.Errorf("PATHEXT extension must be rendered lowercase: %q", res.CommandLine)
 	}
 }
 

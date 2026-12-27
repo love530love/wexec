@@ -41,6 +41,20 @@ First public release of the Windows Execution Contract and its reference impleme
   round-trips, CLI integration tests asserting the documented outputs and exit codes, and
   `TestEmbeddedRulesUpToDate` to prevent the embedded ruleset drifting from `rules/`.
 
+## [1.0.2] - 2026-12-27
+
+### Fixed
+
+- `Resolve` rendered the PATHEXT extension as PATHEXT spells it, so on Windows the command line
+  and `resolvedPath` in `--json` read `git.EXE`. NTFS lookups are case-insensitive, so the
+  extension is now lower-cased and the rendered line reads `git.exe` - the string an agent quotes
+  back to a human. Entries are also trimmed, and empty ones skipped.
+- `TestDryRunRendersExactCommandLine` asserted a bare `git` as argv[0]. That only holds where
+  `Resolve` is a no-op: on the Windows runner the program legitimately becomes
+  `C:\Program Files\Git\bin\git.exe` and the test failed. It now uses a program that cannot exist
+  on PATH, so it tests rendering rather than lookup, and
+  `TestResolveRendersLowercasePathext` covers the Windows resolution separately.
+
 ## [1.0.1] - 2026-12-27
 
 ### Fixed (found by the first CI run on a real Windows host)

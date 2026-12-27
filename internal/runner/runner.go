@@ -174,8 +174,16 @@ func Resolve(name string) string {
 		if dir == "" {
 			continue
 		}
-		for _, ext := range strings.Split(strings.ToUpper(pathExt), ";") {
-			cand := filepath.Join(dir, name+strings.TrimPrefix(ext, ";"))
+		for _, ext := range strings.Split(pathExt, ";") {
+			ext = strings.TrimSpace(ext)
+			if ext == "" {
+				continue
+			}
+			// PATHEXT ships uppercase (.COM;.EXE;.BAT;...) but the files on disk are conventionally
+			// lowercase. NTFS lookups are case-insensitive, so lowering the extension is free and it
+			// keeps the rendered command line reading `git.exe` instead of `git.EXE` - the string an
+			// agent quotes back to a human.
+			cand := filepath.Join(dir, name+strings.ToLower(strings.TrimPrefix(ext, ";")))
 			if st, err := os.Stat(cand); err == nil && !st.IsDir() {
 				return cand
 			}
