@@ -44,16 +44,20 @@ def regenerate(doc):
 
 
 def main():
-    doc = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    text = json.dumps(regenerate(doc), ensure_ascii=False, indent=2) + "\n"
+    committed = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    regen = regenerate(committed)
     if "--check" in sys.argv:
-        if text != FIXTURE.read_text(encoding="utf-8"):
-            print("fixture is stale; run: python3 testdata/gen_list2cmdline.py", file=sys.stderr)
+        # Compare vectors only: the `source` header records whichever interpreter last ran this
+        # script, so CI on another CPython minor version would otherwise report a byte diff that
+        # says nothing about quoting behaviour. The vectors are the contract.
+        if regen["vectors"] != committed["vectors"]:
+            print("fixture vectors do not match this interpreter; run: "
+                  "python3 testdata/gen_list2cmdline.py", file=sys.stderr)
             return 1
         print("fixture matches this interpreter (%s)" % sys.version.split()[0])
         return 0
-    FIXTURE.write_text(text, encoding="utf-8")
-    print("wrote %s: %d vectors, source=%s" % (FIXTURE.name, len(doc["vectors"]),
+    FIXTURE.write_text(json.dumps(regen, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print("wrote %s: %d vectors, source=%s" % (FIXTURE.name, len(regen["vectors"]),
                                                "CPython %d.%d" % sys.version_info[:2]))
     return 0
 

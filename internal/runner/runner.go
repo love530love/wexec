@@ -61,11 +61,10 @@ func Run(o Options) (*Result, error) {
 	case "", "direct":
 		// Preferred: no shell, the child parses argv under the documented rules.
 	case "cmd":
-		cl, err := winquote.Quote(argv[1:])
-		if err != nil {
-			return nil, err
-		}
-		argv = []string{"cmd", "/c", cl}
+		// The payload is a command line handed to cmd.exe's own parser, so it must NOT be
+		// re-quoted with Win32 argv rules: Go would wrap the already-quoted string again and
+		// cmd.exe cannot parse the resulting \" escapes. One payload, one parser.
+		argv = []string{"cmd", "/c", strings.Join(argv, " ")}
 		notes = append(notes, "routed through cmd.exe: its own parser runs first; avoid unless a built-in is required")
 	case "powershell":
 		argv = psh.InvokeArgs(psh.Desktop, joinForShell(argv))

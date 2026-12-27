@@ -41,6 +41,21 @@ First public release of the Windows Execution Contract and its reference impleme
   round-trips, CLI integration tests asserting the documented outputs and exit codes, and
   `TestEmbeddedRulesUpToDate` to prevent the embedded ruleset drifting from `rules/`.
 
+### Fixed (found by the first CI run on a real Windows host, 2026-12-27)
+
+- `run --shell cmd` dropped `argv[0]` before quoting the payload, so the documented form
+  `wexec run --shell cmd -- 'exit /b 3'` failed with `winquote: empty argv`. The payload is now
+  the whole command line, quoted exactly once: `cmd /c "exit /b 3"`. Re-quoting each argument
+  with Win32 rules was also wrong here, because Go would wrap the already-quoted string again and
+  `cmd.exe` cannot parse `\"` - guarded by `TestCmdShellSinglePayload`.
+- `testdata/gen_list2cmdline.py --check` compared the fixture byte-for-byte, including the
+  `source` header that records the interpreter which last regenerated it. On a runner with a
+  different CPython minor version (ubuntu-26.04 ships 3.13) it reported a stale fixture even
+  though every vector matched. It now compares `vectors` only.
+- `scripts/win-smoke.ps1` asserted the hostile string at `argv[2]`; the child receives it at
+  `argv[1]` (`argv[0]` is the executable). The oracle now checks `argv[1]` and `argv[2]`
+  separately, so a swapped-argument regression is still caught.
+
 ### Design decisions
 
 - Rules are data and are embedded at build time, so a harness can consume

@@ -109,7 +109,8 @@ Step 'quoting survives a real CreateProcessW + CommandLineToArgvW round trip' {
     if ($r.error) { Bad "run failed: $($r.error)"; return }
     $child = $r.stdout | ConvertFrom-Json          # os.Args as the child process saw them
     if ($child.Count -ne 3) { Bad "child saw $($child.Count) argv entries, want 3: $($r.stdout.Trim())" }
-    elseif ($child[2] -ne $msg) { Bad "child saw: '$($child[2])'" }
+    elseif ($child[1] -ne $msg) { Bad "child saw argv[1]='$($child[1])', want the hostile string byte-for-byte" }
+    elseif ($child[2] -ne 'second arg') { Bad "child saw argv[2]='$($child[2])', want 'second arg'" }
     else { Ok 'child received the hostile argument byte-for-byte' }
 }
 

@@ -159,6 +159,22 @@ func TestShellWrapping(t *testing.T) {
 	}
 }
 
+// Regression: `wexec run --shell cmd -- 'exit /b 3'` used to drop argv[0] before quoting, so a
+// single-argument payload reached winquote as an empty list and the whole run failed with
+// "winquote: empty argv". The payload is a command line for cmd.exe's parser, quoted exactly once.
+func TestCmdShellSinglePayload(t *testing.T) {
+	res, err := Run(Options{Argv: []string{"exit /b 3"}, Shell: "cmd", DryRun: true})
+	if err != nil {
+		t.Fatalf("single-argument cmd payload: %v", err)
+	}
+	if !strings.Contains(res.CommandLine, `/c "exit /b 3"`) {
+		t.Errorf("want the payload quoted once, got %q", res.CommandLine)
+	}
+	if strings.Contains(res.CommandLine, `\"`) {
+		t.Errorf("cmd.exe cannot parse backslash-escaped quotes: %q", res.CommandLine)
+	}
+}
+
 func TestParseEnv(t *testing.T) {
 	m, err := ParseEnv([]string{"A=1", "B=x=y"})
 	if err != nil {
