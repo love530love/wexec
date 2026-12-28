@@ -16,6 +16,10 @@ public API - removing or renaming one bumps the major version.
   on a cp1252 host and red on a Windows runner, plus the measured stdout/stderr asymmetry
   (`surrogateescape` raises on CJK, `backslashreplace` does not), so a Chinese error message is safe
   while a Chinese report line is not.
+- `docs/PITFALLS.md` entry 26 gains the write-side owner of the same `-I` flag: `open(p, "w")` encodes
+  with the locale codepage, so writing Chinese raises `UnicodeEncodeError` from `cp1252.py` while the
+  traceback quotes CJK from the script's own source. Docs-only; no rule id, contract requirement or
+  binary behaviour changes.
 
 ## [1.1.0] - 2026-12-27
 

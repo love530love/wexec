@@ -263,6 +263,14 @@ argc = 2
   - plus two assertions in opposite directions (Chinese line survives a cp1252 stream, ASCII line still
   leaves the console encoding untouched), remembering that `TextIOWrapper` buffers so you must `flush()`
   before reading the captured bytes or the green is vacuous.
+* **Third owner of the same flag, on the write side:** `open(p, "w")` and `Path.write_text()` encode
+  with the *locale* codepage too, so a script that writes Chinese into a file dies with
+  `UnicodeEncodeError: 'charmap' codec can't encode characters in position 9-12` raised from
+  `...\Lib\encodings\cp1252.py` - measured 2026-12-28, `python -I` against a UTF-8 source string. The
+  traceback quotes literal CJK from your own code, so it reads as corrupt input data; the real cause is
+  the omitted `encoding="utf-8"` (`-I` discarded `PYTHONUTF8`, as above).
+* **Fix for that one:** pass `encoding="utf-8"` *and* `newline=""` on every text write whose bytes matter.
+  Both traps live on the same call: `-I` decides the codepage, the default `newline` decides CRLF (§13).
 
 ## 27. The background task reported success and its output file is missing or half-written
 
