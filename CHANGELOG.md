@@ -4,42 +4,14 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 the contract requirements (`docs/SPEC.md` R1–R12) and the lint rule **ids** are part of the
 public API - removing or renaming one bumps the major version.
 
-## [1.0.0] - 2026-12-26
-
-First public release of the Windows Execution Contract and its reference implementation.
+## [Unreleased]
 
 ### Added
 
-- **Contract** `docs/SPEC.md`: requirements R1–R12 covering argv as the API, one parser per
-  payload, `CommandLineToArgvW` quoting, `cmd.exe` caret escaping, PowerShell 5.1 vs 7
-  behaviour, shell selection order, exit-code truthfulness, UTF-8/encoding, timeouts with tree
-  kill, PATH/PATHEXT resolution, destructive-command guards, and a conformance checklist.
-- **Quoter** `internal/winquote`: `Quote`/`QuoteArg`/`Parse` implementing the 2n / 2n+1
-  backslash rules; stricter than CPython `subprocess.list2cmdline` (newline and tab arguments
-  are quoted because the Windows C runtime's tokenizer cannot recover them otherwise).
-- **Ruleset** `rules/antipatterns.json`: 32 machine-readable antipatterns (15 error, 13 warn,
-  4 info), each with the mechanism (`why`), the replacement (`fix`) and a copyable
-  `fixExample`; JSON Schema in `rules/antipatterns.schema.json`.
-- **CLI** `cmd/wexec`: `quote`, `parse`, `lint`, `run`, `doctor`, `script`, `snippet`,
-  `escapes`, `version`; stable exit-code contract (`lint`: 2 error / 1 warn / 0 clean;
-  usage error 64).
-- **Runner** `internal/runner`: argv-first execution, `PATHEXT` resolution, split stdout/stderr,
-  bounded timeout with whole-tree kill (`CREATE_NEW_PROCESS_GROUP` + `taskkill /F /T` on
-  Windows, process group + `kill -pgid` on Unix), UTF-8 environment defaults.
-- **Doctor** `internal/doctor`: shell probe and recommendation
-  (direct argv > pwsh > powershell 5.1 > cmd) plus host risk flags (`PATHEXT` gaps, Store
-  `python.exe` stub, removed `wmic`, missing Git Bash).
-- **Docs**: `docs/ESCAPES.md` (bash / cmd / PowerShell escape table), `docs/PITFALLS.md`
-  (25 error-text → real-cause → fix entries), `docs/RECIPES.md` (verified transcripts),
-  `snippets/AGENTS.md` (pasteable harness block), `adapters/README.md` (Claude Code, AGENTS.md
-  harnesses, Cursor, MCP, CI).
-- **Tooling**: `Makefile` (`build`, `test`, `generate`, `cross`, `dist`, `windows-check`,
-  `smoke`), GitHub Actions (`ci.yml`, `release.yml`), `scripts/win-smoke.ps1` for real-host
-  verification, `cmd/argecho` as the argv oracle used by that smoke test.
-- **Tests**: 35 golden vectors generated from CPython 3.12 `subprocess.list2cmdline`
-  (`testdata/list2cmdline.json`, regenerable via `testdata/gen_list2cmdline.py`), 20 000 random
-  round-trips, CLI integration tests asserting the documented outputs and exit codes, and
-  `TestEmbeddedRulesUpToDate` to prevent the embedded ruleset drifting from `rules/`.
+- `docs/PITFALLS.md` entry 13 gains the second owner of the same symptom: Python text-mode
+  writes (`Path.write_text`, `open(p, "w")`) turn `\n` into `os.linesep`, so a one-line edit
+  rewrites an LF-tracked file to CRLF while `git diff` still shows one line changed. Docs-only;
+  no rule id, contract requirement or binary behaviour changes.
 
 ## [1.1.0] - 2026-12-27
 
@@ -104,3 +76,41 @@ First public release of the Windows Execution Contract and its reference impleme
 - No third-party dependencies; single static binary.
 - `run` defaults to no shell at all; `--shell` exists for scripts that genuinely need pipeline
   features, and the pre-flight gate applies whenever a shell is involved.
+
+## [1.0.0] - 2026-12-26
+
+First public release of the Windows Execution Contract and its reference implementation.
+
+### Added
+
+- **Contract** `docs/SPEC.md`: requirements R1–R12 covering argv as the API, one parser per
+  payload, `CommandLineToArgvW` quoting, `cmd.exe` caret escaping, PowerShell 5.1 vs 7
+  behaviour, shell selection order, exit-code truthfulness, UTF-8/encoding, timeouts with tree
+  kill, PATH/PATHEXT resolution, destructive-command guards, and a conformance checklist.
+- **Quoter** `internal/winquote`: `Quote`/`QuoteArg`/`Parse` implementing the 2n / 2n+1
+  backslash rules; stricter than CPython `subprocess.list2cmdline` (newline and tab arguments
+  are quoted because the Windows C runtime's tokenizer cannot recover them otherwise).
+- **Ruleset** `rules/antipatterns.json`: 32 machine-readable antipatterns (15 error, 13 warn,
+  4 info), each with the mechanism (`why`), the replacement (`fix`) and a copyable
+  `fixExample`; JSON Schema in `rules/antipatterns.schema.json`.
+- **CLI** `cmd/wexec`: `quote`, `parse`, `lint`, `run`, `doctor`, `script`, `snippet`,
+  `escapes`, `version`; stable exit-code contract (`lint`: 2 error / 1 warn / 0 clean;
+  usage error 64).
+- **Runner** `internal/runner`: argv-first execution, `PATHEXT` resolution, split stdout/stderr,
+  bounded timeout with whole-tree kill (`CREATE_NEW_PROCESS_GROUP` + `taskkill /F /T` on
+  Windows, process group + `kill -pgid` on Unix), UTF-8 environment defaults.
+- **Doctor** `internal/doctor`: shell probe and recommendation
+  (direct argv > pwsh > powershell 5.1 > cmd) plus host risk flags (`PATHEXT` gaps, Store
+  `python.exe` stub, removed `wmic`, missing Git Bash).
+- **Docs**: `docs/ESCAPES.md` (bash / cmd / PowerShell escape table), `docs/PITFALLS.md`
+  (25 error-text → real-cause → fix entries), `docs/RECIPES.md` (verified transcripts),
+  `snippets/AGENTS.md` (pasteable harness block), `adapters/README.md` (Claude Code, AGENTS.md
+  harnesses, Cursor, MCP, CI).
+- **Tooling**: `Makefile` (`build`, `test`, `generate`, `cross`, `dist`, `windows-check`,
+  `smoke`), GitHub Actions (`ci.yml`, `release.yml`), `scripts/win-smoke.ps1` for real-host
+  verification, `cmd/argecho` as the argv oracle used by that smoke test.
+- **Tests**: 35 golden vectors generated from CPython 3.12 `subprocess.list2cmdline`
+  (`testdata/list2cmdline.json`, regenerable via `testdata/gen_list2cmdline.py`), 20 000 random
+  round-trips, CLI integration tests asserting the documented outputs and exit codes, and
+  `TestEmbeddedRulesUpToDate` to prevent the embedded ruleset drifting from `rules/`.
+

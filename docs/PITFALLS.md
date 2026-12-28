@@ -123,6 +123,14 @@ that message is the reason the retry loop continues: it blames the program, not 
 * **Fix:** `Set-Content -Encoding utf8NoBOM` (7) / `[IO.File]::WriteAllText` with
   `UTF8Encoding($false)`; ship `.gitattributes` with `* text=auto eol=lf` for scripts and
   `*.ps1 text eol=crlf` if you must.
+* **Same symptom, second owner (the false-green variant):** Python, not PowerShell. `Path.write_text()`
+  and `open(p, "w")` translate `\n` to `os.linesep` on every write, so editing one line of an
+  LF-tracked file rewrites all of it to CRLF - measured on a 845-line README: `crlf=0` before,
+  `crlf=845` after, +819 bytes from a 26-character edit. `git diff` still reports *one* changed line
+  because autocrlf normalizes at check-in, so nothing on the git side warns you, while a packer that
+  zips the **working tree** ships bytes that differ from `HEAD`.
+* **Fix for that one:** `open(p, "w", newline="")` / `Path.write_bytes()` wherever the file's bytes are
+  the artifact, and count CRLFs in the archive you ship rather than in the tree you edited.
 
 ## 14. `'C:\Program' is not recognized`
 
