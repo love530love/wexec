@@ -247,6 +247,22 @@ argc = 2
   exit 0 · `python -I` with the wrapper above → `中文 ok`, exit 0. `python -I -c` printing
   `sys.stdout.encoding` reports `cp1252`, which is the proof that the variable never arrived.
   Dropping `-I` also "works" and is the wrong fix.
+* **The mirror-image trap (this one hides the bug instead of showing it):** a session habit of running
+  tests as `python -X utf8 -m unittest …` makes an entire suite green on a cp1252 host while the same
+  commit goes red on a Windows CI runner, because `-X utf8` forces UTF-8 on std streams and removes the
+  fallback path the tool crashes on. Measured 2026-12-28: same 358 tests, `OK` with `-X utf8`,
+  `UnicodeEncodeError` on the one Chinese `print` without it; the CI legs that failed were both
+  `windows-latest`, both ubuntu legs green. Related asymmetry, measured on the same host just now:
+  `sys.stdout` is `cp1252/surrogateescape` and still raises on CJK (surrogateescape only covers lone
+  surrogates), while `sys.stderr` is `cp1252/backslashreplace` and never does - `python -c
+  "raise SystemExit('中文 测试')"` printed `\u4e2d\u6587 \u6d4b\u8bd5` and exited 1 cleanly. So a Chinese
+  *error message* is safe and a Chinese *report line* is not, which is why tools die while printing
+  findings and never while explaining the crash.
+* **Fix:** run encoding-adjacent checks **once without** `-X utf8` / `PYTHONUTF8`, and wrap the printer
+  rather than the interpreter flag: `try: print(t) except UnicodeEncodeError: sys.stdout.buffer.write(...)`
+  - plus two assertions in opposite directions (Chinese line survives a cp1252 stream, ASCII line still
+  leaves the console encoding untouched), remembering that `TextIOWrapper` buffers so you must `flush()`
+  before reading the captured bytes or the green is vacuous.
 
 ## 27. The background task reported success and its output file is missing or half-written
 

@@ -12,6 +12,10 @@ public API - removing or renaming one bumps the major version.
   writes (`Path.write_text`, `open(p, "w")`) turn `\n` into `os.linesep`, so a one-line edit
   rewrites an LF-tracked file to CRLF while `git diff` still shows one line changed. Docs-only;
   no rule id, contract requirement or binary behaviour changes.
+- `docs/PITFALLS.md` entry 26 gains the mirror-image failure: a suite run under `-X utf8` is green
+  on a cp1252 host and red on a Windows runner, plus the measured stdout/stderr asymmetry
+  (`surrogateescape` raises on CJK, `backslashreplace` does not), so a Chinese error message is safe
+  while a Chinese report line is not.
 
 ## [1.1.0] - 2026-12-27
 
